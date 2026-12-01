@@ -1,56 +1,48 @@
-
 /*jshint esversion: 8 */
-
-const dotenv = require('dotenv');
-dotenv.config();
-
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const pinoLogger = require('./logger');
 
 const connectToDatabase = require('./models/db');
-const { loadData } = require('./util/import-mongo/index');
+const {loadData} = require("./util/import-mongo/index");
+
 
 const app = express();
-const port = 3060;
+app.use("*",cors());
+const port = 3061;
 
-// Middleware
-app.use(cors());
+// Connect to MongoDB; we just do this one time
+connectToDatabase().then(() => {
+    pinoLogger.info('Connected to DB');
+})
+    .catch((e) => console.error('Failed to connect to DB', e));
+
+
 app.use(express.json());
 
-// Connect to MongoDB
-connectToDatabase()
-    .then(() => {
-        pinoLogger.info('Connected to DB');
-    })
-    .catch((e) => {
-        console.error('Failed to connect to DB', e);
-    });
-
-// Import route files
+// Route files
 const giftRoutes = require('./routes/giftRoutes');
 const searchRoutes = require('./routes/searchRoutes');
-
-// Logging
 const pinoHttp = require('pino-http');
-app.use(pinoHttp({ logger: pinoLogger }));
+const logger = require('./logger');
 
-// Register routes
+app.use(pinoHttp({ logger }));
+
+// Use Routes
 app.use('/api/gifts', giftRoutes);
 app.use('/api/search', searchRoutes);
 
-// Home route
-app.get('/', (req, res) => {
-    res.send('Inside the server');
-});
-
-// Global error handler
+// Global Error Handler
 app.use((err, req, res, next) => {
     console.error(err);
     res.status(500).send('Internal Server Error');
 });
 
-// Start server
+app.get("/",(req,res)=>{
+    res.send("Inside the server")
+})
+
 app.listen(port, () => {
     console.log(`Server running on port ${port}`);
 });
