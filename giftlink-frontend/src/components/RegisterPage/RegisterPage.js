@@ -2,6 +2,10 @@
 import React, { useState } from 'react';
 import './RegisterPage.css';
 
+import { urlConfig } from '../../config';
+import { useAppContext } from '../../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+
 function RegisterPage() {
 
     // Create state variables for registration details
@@ -10,9 +14,68 @@ function RegisterPage() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
+    // Task 4: Include a state for error message
+    const [showerr, setShowerr] = useState('');
+
+    // Task 5: Create navigate and setIsLoggedIn
+    const navigate = useNavigate();
+    const { setIsLoggedIn } = useAppContext();
+
     // Handle Register button click
     const handleRegister = async () => {
-        console.log("Register invoked");
+        try {
+            // Step 1: Implement API call
+            const response = await fetch(
+                `${urlConfig.backendUrl}/api/auth/register`,
+                {
+                    // Task 6: Set method
+                    method: 'POST',
+
+                    // Task 7: Set headers
+                    headers: {
+                        'content-type': 'application/json',
+                    },
+
+                    // Task 8: Set body to send user details
+                    body: JSON.stringify({
+                        firstName: firstName,
+                        lastName: lastName,
+                        email: email,
+                        password: password
+                    })
+                }
+            );
+
+            // Step 2: Access data coming from fetch API
+            const json = await response.json();
+
+            // Task 3: Check registration response
+            if (response.ok && json.authtoken) {
+
+                // Task 2: Set user details in session storage
+                sessionStorage.setItem('auth-token', json.authtoken);
+                sessionStorage.setItem('name', firstName);
+                sessionStorage.setItem('email', json.email);
+
+                // Task 3: Set user as logged in
+                setIsLoggedIn(true);
+
+                // Task 4: Navigate to MainPage
+                navigate('/app');
+
+            } else {
+                // Task 5: Set error message
+                setShowerr(
+                    json.error ||
+                    json.message ||
+                    'Registration failed. Please try again.'
+                );
+            }
+
+        } catch (e) {
+            console.log("Error fetching details: " + e.message);
+            setShowerr("Unable to register. Please try again.");
+        }
     };
 
     return (
@@ -72,6 +135,11 @@ function RegisterPage() {
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
                             />
+
+                            {/* Task 6: Display registration error */}
+                            <div className="text-danger">
+                                {showerr}
+                            </div>
                         </div>
 
                         {/* Password */}
