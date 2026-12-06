@@ -1,133 +1,254 @@
+
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import './Profile.css'
-import {urlConfig} from '../../config';
+import './Profile.css';
+import { urlConfig } from '../../config';
 import { useAppContext } from '../../context/AuthContext';
 
 const Profile = () => {
-  const [userDetails, setUserDetails] = useState({});
- const [updatedDetails, setUpdatedDetails] = useState({});
- const {setUserName} = useAppContext();
- const [changed, setChanged] = useState("");
+    const [userDetails, setUserDetails] = useState({});
+    const [updatedDetails, setUpdatedDetails] = useState({});
+    const { setUserName } = useAppContext();
 
- const [editMode, setEditMode] = useState(false);
-  const navigate = useNavigate();
-  useEffect(() => {
-    const authtoken = sessionStorage.getItem("auth-token");
-    if (!authtoken) {
-      navigate("/app/login");
-    } else {
-      fetchUserProfile();
-    }
-  }, [navigate]);
+    const [changed, setChanged] = useState("");
+    const [messageType, setMessageType] = useState("");
+    const [isSaving, setIsSaving] = useState(false);
 
-  const fetchUserProfile = async () => {
-    try {
-      const authtoken = sessionStorage.getItem("auth-token");
-      const email = sessionStorage.getItem("email");
-      const name=sessionStorage.getItem('name');
-      if (name || authtoken) {
-                const storedUserDetails = {
-                  name: name,
-                  email:email
-                };
+    const [editMode, setEditMode] = useState(false);
+    const navigate = useNavigate();
 
-                setUserDetails(storedUserDetails);
-                setUpdatedDetails(storedUserDetails);
-              }
-} catch (error) {
-  console.error(error);
-  // Handle error case
-}
-};
+    useEffect(() => {
+        const authtoken = sessionStorage.getItem("auth-token");
 
-const handleEdit = () => {
-setEditMode(true);
-};
+        if (!authtoken) {
+            navigate("/app/login");
+        } else {
+            fetchUserProfile();
+        }
+    }, [navigate]);
 
-const handleInputChange = (e) => {
-setUpdatedDetails({
-  ...updatedDetails,
-  [e.target.name]: e.target.value,
-});
-};
-const handleSubmit = async (e) => {
-  e.preventDefault();
+    // Fetch user details from session storage
+    const fetchUserProfile = async () => {
+        try {
+            const email = sessionStorage.getItem("email");
+            const name = sessionStorage.getItem("name");
 
-  try {
-    const authtoken = sessionStorage.getItem("auth-token");
-    const email = sessionStorage.getItem("email");
+            const storedUserDetails = {
+                name: name || "",
+                email: email || ""
+            };
 
-    if (!authtoken || !email) {
-      navigate("/app/login");
-      return;
-    }
+            setUserDetails(storedUserDetails);
+            setUpdatedDetails(storedUserDetails);
 
-    const payload = { ...updatedDetails };
-    const response = await fetch(`${urlConfig.backendUrl}/api/auth/update`, {
-      //Step 1: Task 1
-      //Step 1: Task 2
-      //Step 1: Task 3
-    });
+        } catch (error) {
+            console.error("Error fetching profile:", error);
+        }
+    };
 
-    if (response.ok) {
-      // Update the user details in session storage
-      //Step 1: Task 4
-      //Step 1: Task 5
-      setUserDetails(updatedDetails);
-      setEditMode(false);
-      // Display success message to the user
-      setChanged("Name Changed Successfully!");
-      setTimeout(() => {
+    // Enable edit mode
+    const handleEdit = () => {
         setChanged("");
-        navigate("/");
-      }, 1000);
+        setEditMode(true);
+        setUpdatedDetails({ ...userDetails });
+    };
 
-    } else {
-      // Handle error case
-      throw new Error("Failed to update profile");
-    }
-  } catch (error) {
-    console.error(error);
-    // Handle error case
-  }
-};
+    // Handle input changes
+    const handleInputChange = (e) => {
+        setUpdatedDetails({
+            ...updatedDetails,
+            [e.target.name]: e.target.value
+        });
+    };
 
-return (
-<div className="profile-container">
-  {editMode ? (
-<form onSubmit={handleSubmit}>
-<label>
-  Email
-  <input
-    type="email"
-    name="email"
-    value={userDetails.email}
-    disabled // Disable the email field
-  />
-</label>
-<label>
-   Name
-   <input
-     type="text"
-     name="name"
-     value={updatedDetails.name}
-     onChange={handleInputChange}
-   />
-</label>
+    // Update user profile
+    const handleSubmit = async (e) => {
+        e.preventDefault();
 
-<button type="submit">Save</button>
-</form>
-) : (
-<div className="profile-details">
-<h1>Hi, {userDetails.name}</h1>
-<p> <b>Email:</b> {userDetails.email}</p>
-<button onClick={handleEdit}>Edit</button>
-<span style={{color:'green',height:'.5cm',display:'block',fontStyle:'italic',fontSize:'12px'}}>{changed}</span>
-</div>
-)}
-</div>
-);
+        setChanged("");
+        setMessageType("");
+
+        try {
+            const authtoken = sessionStorage.getItem("auth-token");
+            const email = sessionStorage.getItem("email");
+
+            if (!authtoken || !email) {
+                navigate("/app/login");
+                return;
+            }
+
+            if (!updatedDetails.name || !updatedDetails.name.trim()) {
+                setChanged("Please enter your name.");
+                setMessageType("error");
+                return;
+            }
+
+            setIsSaving(true);
+
+            const payload = {
+                name: updatedDetails.name.trim()
+            };
+
+            console.log("Sending profile update:", payload);
+
+            const response = await fetch(
+                `${urlConfig.backendUrl}/api/auth/update`,
+                {
+                    method: "PUT",
+                    headers: {
+                        "Authorization": `Bearer ${authtoken}`,
+                        "Content-Type": "application/json",
+                        "Email": email
+                    },
+                    body: JSON.stringify(payload)
+                }
+            );
+
+            // Read server response
+            const responseText = await response.text();
+
+            let data = {};
+
+            try {
+                data = responseText ? JSON.parse(responseText) : {};
+            } catch {
+                data = { error: responseText };
+            }
+
+            console.log("Backend response:", data);
+
+            if (!response.ok) {
+                throw new Error(
+                    data.error ||
+                    data.message ||
+                    `Request failed with status ${response.status}`
+                );
+            }
+
+            // Update AppContext
+            setUserName(updatedDetails.name.trim());
+
+            // Update session storage
+            sessionStorage.setItem("name", updatedDetails.name.trim());
+
+            // Update displayed profile
+            const newDetails = {
+                name: updatedDetails.name.trim(),
+                email: email
+            };
+
+            setUserDetails(newDetails);
+            setUpdatedDetails(newDetails);
+
+            // Exit edit mode
+            setEditMode(false);
+
+            // Show success message
+            setChanged("Profile updated successfully!");
+            setMessageType("success");
+
+        } catch (error) {
+            console.error("Error updating profile:", error);
+
+            setChanged(
+                error.message || "Something went wrong while updating your profile."
+            );
+
+            setMessageType("error");
+
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    return (
+        <div className="profile-container">
+
+            {editMode ? (
+
+                <form onSubmit={handleSubmit}>
+
+                    <h2>Edit Profile</h2>
+
+                    <label>
+                        Email
+
+                        <input
+                            type="email"
+                            name="email"
+                            value={userDetails.email || ""}
+                            disabled
+                        />
+                    </label>
+
+                    <label>
+                        Name
+
+                        <input
+                            type="text"
+                            name="name"
+                            value={updatedDetails.name || ""}
+                            onChange={handleInputChange}
+                            required
+                        />
+                    </label>
+
+                    <button type="submit" disabled={isSaving}>
+                        {isSaving ? "Saving..." : "Save"}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setEditMode(false);
+                            setUpdatedDetails({ ...userDetails });
+                            setChanged("");
+                        }}
+                        disabled={isSaving}
+                    >
+                        Cancel
+                    </button>
+
+                </form>
+
+            ) : (
+
+                <div className="profile-details">
+
+                    <h1>Hi, {userDetails.name}</h1>
+
+                    <p>
+                        <b>Email:</b> {userDetails.email}
+                    </p>
+
+                    <button onClick={handleEdit}>
+                        Edit
+                    </button>
+
+                </div>
+
+            )}
+
+            {/* Success and error messages */}
+            {changed && (
+                <div
+                    style={{
+                        marginTop: "15px",
+                        padding: "12px",
+                        borderRadius: "5px",
+                        color: messageType === "success" ? "green" : "red",
+                        backgroundColor: messageType === "success"
+                            ? "#e6ffed"
+                            : "#ffe6e6",
+                        fontWeight: "bold"
+                    }}
+                >
+                    {changed}
+                </div>
+            )}
+
+        </div>
+    );
 };
 
 export default Profile;
