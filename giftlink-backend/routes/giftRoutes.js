@@ -1,4 +1,6 @@
 
+/* jshint esversion: 8, node: true */
+
 const express = require('express');
 const router = express.Router();
 const connectToDatabase = require('../models/db');
@@ -10,14 +12,14 @@ router.get('/', async (req, res, next) => {
 
     try {
         const db = await connectToDatabase();
-        const collection = db.collection("gifts");
+        const collection = db.collection('gifts');
 
         const gifts = await collection.find({}).toArray();
 
-        res.json(gifts);
+        return res.json(gifts);
     } catch (e) {
         console.error('Error fetching gifts:', e);
-        next(e);
+        return next(e);
     }
 });
 
@@ -25,19 +27,21 @@ router.get('/', async (req, res, next) => {
 router.get('/:id', async (req, res, next) => {
     try {
         const db = await connectToDatabase();
-        const collection = db.collection("gifts");
+        const collection = db.collection('gifts');
 
         const id = req.params.id;
 
-        const gift = await collection.findOne({ id: id });
+        const gift = await collection.findOne({
+            id: id
+        });
 
         if (!gift) {
-            return res.status(404).send("Gift not found");
+            return res.status(404).send('Gift not found');
         }
 
-        res.json(gift);
+        return res.json(gift);
     } catch (e) {
-        next(e);
+        return next(e);
     }
 });
 
@@ -45,17 +49,19 @@ router.get('/:id', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
     try {
         const db = await connectToDatabase();
-        const collection = db.collection("gifts");
+        const collection = db.collection('gifts');
 
         const result = await collection.insertOne(req.body);
+
         const gift = await collection.findOne({
             _id: result.insertedId
         });
 
-        res.status(201).json(gift);
+        return res.status(201).json(gift);
     } catch (e) {
-        next(e);
+        return next(e);
     }
 });
 
+// Export router
 module.exports = router;
