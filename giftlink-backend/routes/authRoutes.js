@@ -1,110 +1,160 @@
+
+/* jshint esversion: 8, node: true */
+
 const express = require('express');
 const bcryptjs = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const connectToDatabase = require('../models/db');
 const router = express.Router();
 const dotenv = require('dotenv');
-const pino = require('pino');  // Import Pino logger
-
-//Task 1: Use the `body`,`validationResult` from `express-validator` for input validation
+const pino = require('pino');
 const { body, validationResult } = require('express-validator');
 
+// Initialize logger
+const logger = pino();
 
-const logger = pino();  // Create a Pino logger instance
-
+// Load environment variables
 dotenv.config();
+
 const JWT_SECRET = process.env.JWT_SECRET;
 
+// Register API
 router.post('/register', async (req, res) => {
     try {
-        //Connect to `giftsdb` in MongoDB through `connectToDatabase` in `db.js`.
+        // Connect to MongoDB
         const db = await connectToDatabase();
-        const collection = db.collection("users");
-        const existingEmail = await collection.findOne({ email: req.body.email });
+        const collection = db.collection('users');
+
+        const existingEmail = await collection.findOne({
+            email: req.body.email
+        });
 
         if (existingEmail) {
             logger.error('Email id already exists');
-            return res.status(400).json({ error: 'Email id already exists' });
+            return res.status(400).json({
+                error: 'Email id already exists'
+            });
         }
 
+        // Hash user password
         const salt = await bcryptjs.genSalt(10);
         const hash = await bcryptjs.hash(req.body.password, salt);
+
         const email = req.body.email;
-        console.log('email is', email);
+
         const newUser = await collection.insertOne({
-            email: req.body.email,
+            email: email,
             firstName: req.body.firstName,
             lastName: req.body.lastName,
             password: hash,
-            createdAt: new Date(),
+            createdAt: new Date()
         });
 
+        // Generate JWT payload
         const payload = {
             user: {
-                id: newUser.insertedId,
-            },
+                id: newUser.insertedId
+            }
         };
 
         const authtoken = jwt.sign(payload, JWT_SECRET);
+
         logger.info('User registered successfully');
-        res.json({ authtoken, email });
+
+        return res.json({
+            authtoken: authtoken,
+            email: email
+        });
+
     } catch (e) {
         logger.error(e);
         return res.status(500).send('Internal server error');
     }
 });
 
+// Login API
 router.post('/login', async (req, res) => {
-    console.log("\n\n Inside login")
-
     try {
-        // const collection = await connectToDatabase();
+        // Connect to MongoDB
         const db = await connectToDatabase();
-        const collection = db.collection("users");
-        const theUser = await collection.findOne({ email: req.body.email });
+        const collection = db.collection('users');
+
+        const theUser = await collection.findOne({
+            email: req.body.email
+        });
 
         if (theUser) {
-            let result = await bcryptjs.compare(req.body.password, theUser.password)
+            // Compare passwords
+            const result = await bcryptjs.compare(
+                req.body.password,
+                theUser.password
+            );
+
             if (!result) {
                 logger.error('Passwords do not match');
-                return res.status(404).json({ error: 'Wrong pasword' });
+                return res.status(404).json({
+                    error: 'Wrong password'
+                });
             }
-            let payload = {
+
+            // Generate JWT payload
+            const payload = {
                 user: {
-                    id: theUser._id.toString(),
-                },
+                    id: theUser._id.toString()
+                }
             };
 
             const userName = theUser.firstName;
             const userEmail = theUser.email;
 
             const authtoken = jwt.sign(payload, JWT_SECRET);
+
             logger.info('User logged in successfully');
-            return res.status(200).json({ authtoken, userName, userEmail });
+
+            return res.status(200).json({
+                authtoken: authtoken,
+                userName: userName,
+                userEmail: userEmail
+            });
+
         } else {
             logger.error('User not found');
-            return res.status(404).json({ error: 'User not found' });
+            return res.status(404).json({
+                error: 'User not found'
+            });
         }
+
     } catch (e) {
         logger.error(e);
-        return res.status(500).json({ error: 'Internal server error', details: e.message });
+        return res.status(500).json({
+            error: 'Internal server error',
+            details: e.message
+        });
     }
 });
-
-// update API
 
 // Update API
 router.put(
     '/update',
-    body('name').trim().notEmpty().withMessage('Name is required'),
+    body('name')
+        .trim()
+        .notEmpty()
+        .withMessage('Name is required'),
+
     async (req, res) => {
 
         // Validate input
         const errors = validationResult(req);
 
         if (!errors.isEmpty()) {
-            logger.error('Validation errors in update request', errors.array());
-            return res.status(400).json({ errors: errors.array() });
+            logger.error(
+                'Validation errors in update request',
+                errors.array()
+            );
+
+            return res.status(400).json({
+                errors: errors.array()
+            });
         }
 
         try {
@@ -113,6 +163,7 @@ router.put(
 
             if (!email) {
                 logger.error('Email not found in the request headers');
+
                 return res.status(400).json({
                     error: 'Email not found in the request headers'
                 });
@@ -120,13 +171,16 @@ router.put(
 
             // Connect to MongoDB
             const db = await connectToDatabase();
-            const collection = db.collection("users");
+            const collection = db.collection('users');
 
             // Find existing user
-            const existingUser = await collection.findOne({ email });
+            const existingUser = await collection.findOne({
+                email: email
+            });
 
             if (!existingUser) {
                 logger.error('User not found');
+
                 return res.status(404).json({
                     error: 'User not found'
                 });
@@ -134,7 +188,7 @@ router.put(
 
             // Update user credentials
             const updatedUser = await collection.findOneAndUpdate(
-                { email },
+                { email: email },
                 {
                     $set: {
                         firstName: req.body.name,
@@ -145,7 +199,11 @@ router.put(
             );
 
             // Handle MongoDB driver return formats
-            const user = updatedUser?.value ?? updatedUser;
+            const user = (
+                updatedUser &&
+                updatedUser.value !== undefined &&
+                updatedUser.value !== null
+            ) ? updatedUser.value : updatedUser;
 
             if (!user) {
                 return res.status(404).json({
@@ -164,7 +222,9 @@ router.put(
 
             logger.info('User updated successfully');
 
-            return res.json({ authtoken });
+            return res.json({
+                authtoken: authtoken
+            });
 
         } catch (error) {
             logger.error(error);
@@ -173,4 +233,5 @@ router.put(
     }
 );
 
+// Export router
 module.exports = router;
